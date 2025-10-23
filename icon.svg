@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="g" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#4fc3ff"/>
+      <stop offset="1" stop-color="#006adc"/>
+    </linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#002a4f" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="url(#g)" filter="url(#s)"/>
+  <circle cx="64" cy="64" r="40" fill="none" stroke="#fff" stroke-width="10" opacity="0.9"/>
+  <circle cx="64" cy="64" r="24" fill="none" stroke="#001a33" stroke-opacity="0.15" stroke-width="6"/>
+  <text x="64" y="74" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell" font-size="44" font-weight="700" fill="#021827">O</text>
+  <title>Ollama Chat</title>
+</svg>
+

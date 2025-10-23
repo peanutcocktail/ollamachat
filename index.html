@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ollama Chat</title>
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel:#0f141a;
+      --panel-2:#0e1622;
+      --text:#e6edf3;
+      --muted:#9aa7b3;
+      --accent:#3ea6ff;
+      --border:#1f2a36;
+      --user:#1a2330;
+      --assistant:#0c2035;
+      --danger:#ff6b6b;
+      --success:#3ddc97;
+      --warn:#ffb86b;
+      --shadow: 0 8px 20px rgba(0,0,0,.35);
+      --radius: 14px;
+      --maxw: 820px;
+    }
+    @media (prefers-color-scheme: light){
+      :root{
+        --bg:#f7f7fb; --panel:#ffffff; --panel-2:#f3f5f8; --text:#0b0f14;
+        --muted:#5b6b7b; --accent:#006adc; --border:#e6eaf0; --user:#eef2f7; --assistant:#eaf3ff;
+        --shadow: 0 8px 20px rgba(0,0,0,.08);
+      }
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background:var(--bg); color:var(--text); font: 14px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+    .app{display:flex; height:100%;}
+    .sidebar{
+      width:280px; background:var(--panel); border-right:1px solid var(--border); display:flex; flex-direction:column; gap:12px; padding:12px; overflow:auto;
+    }
+    .brand{display:flex; align-items:center; gap:10px; padding:6px 6px 2px 6px;}
+    .logo{width:24px; height:24px; border-radius:6px; background:var(--accent); display:inline-flex; align-items:center; justify-content:center; color:#001; font-weight:700}
+    .brand h1{font-size:14px; margin:0}
+    .btn{background:var(--panel-2); border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:10px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; box-shadow:var(--shadow)}
+    .btn:hover{filter:brightness(1.05)}
+    .btn.primary{background:var(--accent); color:#021827; border-color:transparent}
+    .btn.danger{background:transparent; border-color:var(--danger); color:var(--danger)}
+    .row{display:flex; gap:8px; align-items:center}
+    .grow{flex:1}
+    .muted{color:var(--muted)}
+    .sidebar .section-title{font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:4px 6px}
+    .threads{display:flex; flex-direction:column; gap:6px;}
+    .thread{padding:10px 12px; border:1px solid var(--border); background:transparent; border-radius:10px; cursor:pointer; display:flex; justify-content:space-between; gap:8px}
+    .thread.active{background:var(--panel-2)}
+    .thread .title{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px}
+    .thread .actions{opacity:0.7; display:flex; gap:8px}
+    .thread:hover .actions{opacity:1}
+    .select{width:100%; background:var(--panel-2); border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:10px}
+    .input{width:100%; background:var(--panel-2); border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:10px}
+    .small{font-size:12px}
+
+    .main{flex:1; display:flex; flex-direction:column; height:100%;}
+    .topbar{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 16px; border-bottom:1px solid var(--border); background:var(--panel); position:sticky; top:0; z-index:10}
+    .status{display:flex; align-items:center; gap:8px}
+    .status .dot{width:8px; height:8px; border-radius:50%; background:var(--warn)}
+    .status.ok .dot{background:var(--success)}
+    .status.err .dot{background:var(--danger)}
+
+    .chat{flex:1; overflow:auto; padding:24px 16px;}
+    .center{max-width:var(--maxw); margin:0 auto;}
+    .message{display:flex; gap:12px; padding:16px 0;}
+    .message .avatar{width:28px; height:28px; border-radius:50%; background:var(--panel-2); display:inline-flex; align-items:center; justify-content:center; font-weight:700}
+    .message.user .bubble{background:var(--user)}
+    .message.assistant .bubble{background:var(--assistant)}
+    .bubble{flex:1; padding:16px 18px; border-radius:var(--radius); border:1px solid var(--border);}
+    .bubble pre{margin:10px 0; background:#0a0e14; color:#d6deeb; padding:12px; border-radius:10px; overflow:auto; border:1px solid #1b2230; position:relative}
+    .bubble pre .copy{position:absolute; top:8px; right:8px; font-size:12px; padding:4px 6px; border-radius:6px; border:1px solid #2b3445; background:#0d1320; color:#b8c4d6; cursor:pointer}
+    .bubble code{background:rgba(127,127,127,.15); padding:2px 5px; border-radius:6px}
+    .thinking{opacity:.8; font-style:italic}
+    .attachments{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px}
+    .attachments img{max-height:160px; border-radius:8px; border:1px solid var(--border)}
+    .msg-actions{display:flex; gap:8px; margin-top:8px; opacity:.7}
+    .msg-actions .btn{padding:6px 8px; border-radius:8px}
+    .empty{
+      margin-top:8vh; text-align:center; color:var(--muted);
+    }
+    .empty h2{color:var(--text); font-weight:600}
+    .empty .suggest{display:flex; gap:10px; justify-content:center; flex-wrap:wrap}
+    .suggest button{padding:10px 12px; border-radius:999px; border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer}
+    .suggest button:hover{background:var(--panel-2)}
+
+    .composer{position:sticky; bottom:0; background:linear-gradient(to top, var(--panel), rgba(0,0,0,0)); padding:16px 16px 20px 16px}
+    .composer .box{max-width:var(--maxw); margin:0 auto; background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:8px; box-shadow:var(--shadow)}
+    .composer textarea{width:100%; min-height:54px; max-height:220px; border:none; background:transparent; color:var(--text); resize:vertical; outline:none; font-size:14px; line-height:1.4; padding:8px}
+    .composer .controls{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+    .composer .controls .right{display:flex; gap:8px}
+    .kbd{padding:2px 6px; border:1px solid var(--border); border-radius:6px; background:var(--panel-2); color:var(--muted); font-size:12px}
+
+    .hidden{display:none !important}
+    .banner{padding:10px 16px; text-align:center; background:rgba(255,107,107,.1); color:var(--danger); border-bottom:1px solid var(--danger)}
+
+    .chips{display:flex; gap:8px; flex-wrap:wrap; margin:6px 8px}
+    .chip{display:flex; align-items:center; gap:6px; border:1px solid var(--border); background:var(--panel-2); border-radius:18px; padding:6px 8px}
+    .chip img{height:22px; width:22px; object-fit:cover; border-radius:12px}
+    .chip .x{cursor:pointer; opacity:.8}
+
+    .modal.backdrop{position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:50}
+    .modal .card{width:min(720px, 92vw); background:var(--panel); border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow)}
+    .card .hd{display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--border)}
+    .card .bd{padding:12px 16px}
+    .grid{display:grid; grid-template-columns: 1fr 1fr; gap:12px}
+    .grid .field{display:flex; flex-direction:column; gap:6px}
+    .grid label{font-size:12px; color:var(--muted)}
+    .grid input, .grid textarea, .grid select{background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px}
+    .grid textarea{min-height:120px}
+  </style>
+</head>
+<body>
+  <div id="banner" class="banner hidden">Cannot reach Ollama. Start it and refresh.</div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><div class="logo">O</div><h1>Ollama Chat</h1></div>
+      <button id="newChat" class="btn">➕ New chat</button>
+
+      <div>
+        <div class="section-title">Model</div>
+        <div class="row">
+          <select id="modelSelect" class="select grow"></select>
+          <button id="refreshModels" class="btn" title="Refresh models">⟳</button>
+        </div>
+        <div id="noModels" class="small muted" style="margin-top:8px; display:none;">
+          No local models found. You can pull one below.
+        </div>
+        <div id="pullRow" class="row" style="margin-top:8px; display:none;">
+          <input id="pullName" class="input grow" placeholder="llama3.1:latest" />
+          <button id="pullBtn" class="btn">Pull</button>
+        </div>
+        <div id="pullProgress" class="small muted" style="display:none; margin-top:6px;"></div>
+      </div>
+
+      <div>
+        <div class="section-title">Chats</div>
+        <div id="threads" class="threads"></div>
+      </div>
+
+      <div style="margin-top:auto">
+        <div class="section-title">Tips</div>
+        <div class="small muted">Enter to send • Shift+Enter for newline</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div id="status" class="status"><span class="dot"></span><span class="msg">Checking Ollama…</span></div>
+        <div class="row">
+          <button id="settingsBtn" class="btn" title="Settings">⚙️ Settings</button>
+          <button id="clearChat" class="btn danger">Clear</button>
+        </div>
+      </div>
+
+      <div id="chat" class="chat">
+        <div id="emptyState" class="center empty">
+          <h2>Start a conversation</h2>
+          <div class="muted" style="margin-bottom:10px">Choose a model and ask anything.</div>
+          <div class="suggest">
+            <button class="suggestion">Explain quantum computing in simple terms</button>
+            <button class="suggestion">Draft a friendly email to reschedule</button>
+            <button class="suggestion">Summarize this meeting note</button>
+            <button class="suggestion">Write a Python function for Fibonacci</button>
+          </div>
+        </div>
+        <div id="messages" class="center"></div>
+      </div>
+
+      <div class="composer">
+        <div class="box" id="dropZone">
+          <div id="attachChips" class="chips hidden"></div>
+          <textarea id="input" placeholder="Message…"></textarea>
+          <div class="controls">
+            <div class="muted small">Press <span class="kbd">Enter</span> to send • <span class="kbd">Shift</span> + <span class="kbd">Enter</span> for newline</div>
+            <div class="right">
+              <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+              <button id="attachBtn" class="btn" title="Attach images">📎 Attach</button>
+              <button id="stopBtn" class="btn hidden">■ Stop</button>
+              <button id="sendBtn" class="btn primary">Send ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="settingsModal" class="modal backdrop hidden">
+        <div class="card">
+          <div class="hd">
+            <div>Advanced Settings</div>
+            <div class="row">
+              <button id="resetSettings" class="btn">Reset</button>
+              <button id="closeSettings" class="btn primary">Done</button>
+            </div>
+          </div>
+          <div class="bd">
+            <div class="grid">
+              <div class="field">
+                <label>Temperature (0–2)</label>
+                <input id="s_temperature" type="number" step="0.05" min="0" max="2" />
+              </div>
+              <div class="field">
+                <label>Top P (0–1)</label>
+                <input id="s_top_p" type="number" step="0.05" min="0" max="1" />
+              </div>
+              <div class="field">
+                <label>Top K</label>
+                <input id="s_top_k" type="number" step="1" min="0" />
+              </div>
+              <div class="field">
+                <label>Max Tokens (num_predict)</label>
+                <input id="s_num_predict" type="number" step="1" min="0" />
+              </div>
+              <div class="field">
+                <label>Context Window (num_ctx)</label>
+                <input id="s_num_ctx" type="number" step="64" min="256" />
+              </div>
+              <div class="field">
+                <label>Seed (blank = random)</label>
+                <input id="s_seed" type="number" step="1" />
+              </div>
+              <div class="field" style="grid-column: 1 / -1;">
+                <label>System Prompt</label>
+                <textarea id="s_system" placeholder="You are a helpful assistant."></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // ---- Config ----
+    const BASE_URL = (location.protocol === 'https:' ? 'https://11434.localhost' : 'http://localhost:11434');
+    const LS_KEY_THREADS = 'ollamachat.threads.v1';
+    const LS_KEY_CURRENT = 'ollamachat.current.v1';
+    const LS_KEY_MODEL = 'ollamachat.model.v1';
+    const LS_KEY_SETTINGS = 'ollamachat.settings.v1';
+
+    // ---- State ----
+    let models = [];
+    let currentModel = localStorage.getItem(LS_KEY_MODEL) || '';
+    let threads = loadThreads();
+    let currentThreadId = localStorage.getItem(LS_KEY_CURRENT) || createThread().id;
+    let generating = false;
+    let abortController = null;
+    let composerImages = [];
+    let settings = loadSettings();
+
+    // ---- Elements ----
+    const modelSelect = document.getElementById('modelSelect');
+    const refreshModelsBtn = document.getElementById('refreshModels');
+    const pullRow = document.getElementById('pullRow');
+    const pullName = document.getElementById('pullName');
+    const pullBtn = document.getElementById('pullBtn');
+    const pullProgress = document.getElementById('pullProgress');
+    const noModels = document.getElementById('noModels');
+    const statusEl = document.getElementById('status');
+    const banner = document.getElementById('banner');
+    const messagesEl = document.getElementById('messages');
+    const emptyState = document.getElementById('emptyState');
+    const inputEl = document.getElementById('input');
+    const sendBtn = document.getElementById('sendBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const newChatBtn = document.getElementById('newChat');
+    const threadsEl = document.getElementById('threads');
+    const clearBtn = document.getElementById('clearChat');
+    const attachBtn = document.getElementById('attachBtn');
+    const fileInput = document.getElementById('fileInput');
+    const attachChips = document.getElementById('attachChips');
+    const dropZone = document.getElementById('dropZone');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsModal = document.getElementById('settingsModal');
+    const closeSettings = document.getElementById('closeSettings');
+    const resetSettings = document.getElementById('resetSettings');
+    const s_temperature = document.getElementById('s_temperature');
+    const s_top_p = document.getElementById('s_top_p');
+    const s_top_k = document.getElementById('s_top_k');
+    const s_num_predict = document.getElementById('s_num_predict');
+    const s_num_ctx = document.getElementById('s_num_ctx');
+    const s_seed = document.getElementById('s_seed');
+    const s_system = document.getElementById('s_system');
+
+    // ---- Init ----
+    window.addEventListener('load', async () => {
+      bindUI();
+      renderThreads();
+      renderCurrentThread();
+      await refreshModels();
+      inputEl.focus();
+      hydrateSettingsUI();
+    });
+
+    function bindUI(){
+      refreshModelsBtn.onclick = () => refreshModels(true);
+      modelSelect.onchange = () => {
+        currentModel = modelSelect.value;
+        localStorage.setItem(LS_KEY_MODEL, currentModel);
+      };
+      pullBtn.onclick = pullModel;
+      newChatBtn.onclick = () => {
+        const t = createThread();
+        currentThreadId = t.id;
+        localStorage.setItem(LS_KEY_CURRENT, currentThreadId);
+        renderThreads();
+        renderCurrentThread();
+        inputEl.focus();
+      };
+      clearBtn.onclick = () => {
+        const t = getCurrentThread();
+        t.messages = [];
+        saveThreads();
+        renderCurrentThread();
+      };
+      attachBtn.onclick = () => fileInput.click();
+      fileInput.onchange = async () => {
+        if (fileInput.files && fileInput.files.length) {
+          await addImagesFromFiles(fileInput.files);
+          fileInput.value = '';
+        }
+      };
+      ;['dragenter','dragover'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.style.outline='2px dashed var(--accent)'; }, false));
+      ;['dragleave','drop'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.style.outline='none'; }, false));
+      dropZone.addEventListener('drop', async (e) => {
+        if (e.dataTransfer && e.dataTransfer.files) {
+          const imgs = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/'));
+          if (imgs.length) await addImagesFromFiles(imgs);
+        }
+      });
+      settingsBtn.onclick = () => { settingsModal.classList.remove('hidden'); };
+      closeSettings.onclick = () => { saveSettingsFromUI(); settingsModal.classList.add('hidden'); };
+      resetSettings.onclick = () => { settings = defaultSettings(); hydrateSettingsUI(); saveSettings(); };
+      sendBtn.onclick = sendMessage;
+      stopBtn.onclick = stopGeneration;
+
+      inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+      document.querySelectorAll('.suggestion').forEach(btn => {
+        btn.addEventListener('click', () => {
+          inputEl.value = btn.textContent;
+          sendMessage();
+        })
+      })
+    }
+
+    // ---- Threads ----
+    function loadThreads(){
+      try { return JSON.parse(localStorage.getItem(LS_KEY_THREADS) || '[]'); } catch { return []; }
+    }
+    function saveThreads(){ localStorage.setItem(LS_KEY_THREADS, JSON.stringify(threads)); }
+    function createThread(){
+      const t = { id: 't_' + Date.now(), title: 'New chat', messages: [] };
+      threads.unshift(t);
+      saveThreads();
+      return t;
+    }
+    function getCurrentThread(){ return threads.find(t => t.id === currentThreadId) || threads[0]; }
+    function setTitleIfEmpty(){
+      const t = getCurrentThread();
+      if (t && t.title === 'New chat') {
+        const firstUser = t.messages.find(m => m.role === 'user');
+        if (firstUser) { t.title = truncate(firstUser.content, 50); saveThreads(); renderThreads(); }
+      }
+    }
+    function renderThreads(){
+      threadsEl.innerHTML = '';
+      threads.forEach(t => {
+        const el = document.createElement('div');
+        el.className = 'thread' + (t.id === currentThreadId ? ' active' : '');
+        el.innerHTML = `<div class="title" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</div>
+                        <div class="actions">
+                          <button title="Rename" class="btn small" data-act="rename">✏️</button>
+                          <button title="Delete" class="btn small" data-act="del">🗑️</button>
+                        </div>`;
+        el.onclick = (e) => {
+          if (e.target.dataset.act === 'rename') { e.stopPropagation(); renameThread(t); return; }
+          if (e.target.dataset.act === 'del') { e.stopPropagation(); deleteThread(t); return; }
+          currentThreadId = t.id; localStorage.setItem(LS_KEY_CURRENT, currentThreadId);
+          renderThreads(); renderCurrentThread();
+        };
+        threadsEl.appendChild(el);
+      })
+    }
+    function renameThread(t){
+      const name = prompt('Rename chat', t.title);
+      if (name && name.trim()){ t.title = name.trim(); saveThreads(); renderThreads(); }
+    }
+    function deleteThread(t){
+      if (!confirm('Delete this chat?')) return;
+      const idx = threads.findIndex(x => x.id === t.id);
+      if (idx >= 0) threads.splice(idx, 1);
+      if (!threads.length) threads.push(createThread());
+      currentThreadId = threads[0].id; localStorage.setItem(LS_KEY_CURRENT, currentThreadId);
+      saveThreads(); renderThreads(); renderCurrentThread();
+    }
+
+    // ---- Models ----
+    async function refreshModels(showToast){
+      setStatus('Checking Ollama…', '');
+      try{
+        const res = await fetch(BASE_URL + '/api/tags');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        models = (data.models || []).map(m => m.name).sort();
+        banner.classList.add('hidden');
+        setStatus(models.length ? 'Ollama ready' : 'No models installed', models.length ? 'ok' : '');
+        renderModelSelect();
+      }catch(err){
+        setStatus('Ollama unreachable', 'err');
+        banner.classList.remove('hidden');
+        models = [];
+        renderModelSelect();
+      }
+    }
+    function renderModelSelect(){
+      modelSelect.innerHTML = '';
+      if (!models.length){
+        noModels.style.display = 'block';
+        pullRow.style.display = 'flex';
+        pullProgress.style.display = 'none';
+        const opt = document.createElement('option');
+        opt.value = ''; opt.textContent = 'No models';
+        modelSelect.appendChild(opt);
+        modelSelect.disabled = true;
+        return;
+      }
+      noModels.style.display = 'none';
+      pullRow.style.display = 'none';
+      modelSelect.disabled = false;
+      models.forEach(name => {
+        const opt = document.createElement('option'); opt.value = name; opt.textContent = name; modelSelect.appendChild(opt);
+      });
+      if (!currentModel || !models.includes(currentModel)) currentModel = models[0];
+      modelSelect.value = currentModel; localStorage.setItem(LS_KEY_MODEL, currentModel);
+    }
+    async function pullModel(){
+      const name = (pullName.value || '').trim(); if (!name) return;
+      pullProgress.textContent = 'Pulling ' + name + '…';
+      pullProgress.style.display = 'block';
+      try{
+        const res = await fetch(BASE_URL + '/api/pull', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name})});
+        const reader = res.body.getReader(); const decoder = new TextDecoder();
+        let buf='';
+        while(true){
+          const {done, value} = await reader.read(); if (done) break;
+          buf += decoder.decode(value, {stream:true});
+          const lines = buf.split('\n'); buf = lines.pop();
+          for(const line of lines){ if(!line.trim()) continue; try{ const j = JSON.parse(line); if(j.status) pullProgress.textContent = j.status + (j.completed ? ` ${j.completed}/${j.total||''}` : ''); }catch(e){} }
+        }
+      }catch(err){ pullProgress.textContent = 'Pull failed: ' + err.message; }
+      await refreshModels();
+    }
+
+    function setStatus(msg, state){
+      statusEl.querySelector('.msg').textContent = msg;
+      statusEl.classList.remove('ok','err');
+      if (state) statusEl.classList.add(state);
+    }
+
+    // ---- Chat ----
+    async function sendMessage(){
+      if (generating) return;
+      const content = (inputEl.value || '').trim();
+      const hasImages = composerImages.length > 0;
+      if (!content && !hasImages) return;
+      if (!currentModel){ alert('Select a model first.'); return; }
+
+      const thread = getCurrentThread();
+      const userMsg = {role:'user', content};
+      if (hasImages) userMsg.images = composerImages.map(ci => ci.dataUrl); // store full dataUrl for rendering
+      thread.messages.push(userMsg);
+      saveThreads();
+      inputEl.value = '';
+      clearComposerImages();
+      emptyState.style.display = 'none';
+      appendMessageUI('user', content, true, userMsg.images);
+      setTitleIfEmpty();
+      await generateAssistant(thread);
+    }
+
+    async function generateAssistant(thread){
+      generating = true; sendBtn.classList.add('hidden'); stopBtn.classList.remove('hidden');
+      abortController = new AbortController();
+      const ui = appendMessageUI('assistant', '');
+      try{
+        const body = buildChatBody(thread);
+        const res = await fetch(BASE_URL + '/api/chat', { method:'POST', signal: abortController.signal, headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const reader = res.body.getReader(); const decoder = new TextDecoder();
+        let buf='';
+        while(true){
+          const {done, value} = await reader.read(); if (done) break;
+          buf += decoder.decode(value, {stream:true});
+          const lines = buf.split('\n'); buf = lines.pop();
+          for(const line of lines){
+            if(!line.trim()) continue;
+            let obj; try{ obj = JSON.parse(line); } catch{ continue; }
+            if (obj.message && obj.message.content){ ui.append(obj.message.content); }
+            if (obj.done){
+              if (obj.message && obj.message.content){
+                thread.messages.push({role:'assistant', content: ui.getText()});
+                saveThreads();
+              }
+            }
+          }
+        }
+      }catch(err){ if (err.name !== 'AbortError') { ui.append("\n\n[Error: " + err.message + "]"); } }
+      finally{ generating = false; sendBtn.classList.remove('hidden'); stopBtn.classList.add('hidden'); }
+    }
+
+    function stopGeneration(){ if (abortController) abortController.abort(); }
+
+    // ---- UI helpers ----
+    function renderCurrentThread(){
+      const t = getCurrentThread();
+      messagesEl.innerHTML = '';
+      if (!t.messages.length){ emptyState.style.display = 'block'; return; }
+      emptyState.style.display = 'none';
+      for (let i=0;i<t.messages.length;i++){
+        const m = t.messages[i];
+        const isLastAssistant = (m.role==='assistant' && i===t.messages.length-1);
+        const ui = appendMessageUI(m.role, m.content, true, m.images);
+        if (isLastAssistant) addMsgActions(ui.root, i);
+      }
+      messagesEl.lastElementChild?.scrollIntoView({behavior:'smooth', block:'end'});
+    }
+
+    function appendMessageUI(role, content, finalize=false, images=null){
+      const wrap = document.createElement('div'); wrap.className = 'message ' + role;
+      const avatar = document.createElement('div'); avatar.className = 'avatar'; avatar.textContent = role === 'user' ? 'U' : 'A';
+      const bubble = document.createElement('div'); bubble.className = 'bubble';
+      if (images && images.length){
+        const cont = document.createElement('div'); cont.className='attachments';
+        images.forEach(src => { const img = document.createElement('img'); img.src = src; cont.appendChild(img); });
+        bubble.appendChild(cont);
+      }
+      wrap.appendChild(avatar); wrap.appendChild(bubble); messagesEl.appendChild(wrap);
+
+      const renderer = createMarkdownRenderer(bubble);
+      if (content) renderer.append(content);
+      if (finalize) renderer.finish();
+      messagesEl.parentElement.scrollTop = messagesEl.parentElement.scrollHeight;
+      renderer.root = bubble; // expose for actions placement
+      return renderer;
+    }
+
+    function addMsgActions(bubbleEl, msgIndex){
+      const row = document.createElement('div'); row.className='msg-actions';
+      const regen = document.createElement('button'); regen.className='btn'; regen.textContent='↻ Regenerate';
+      const copy = document.createElement('button'); copy.className='btn'; copy.textContent='📋 Copy';
+      regen.onclick = async () => {
+        if (generating) return;
+        const t = getCurrentThread();
+        // Remove last assistant message and regenerate
+        if (t.messages[msgIndex] && t.messages[msgIndex].role==='assistant'){
+          t.messages.splice(msgIndex,1); saveThreads(); renderCurrentThread();
+          await generateAssistant(t);
+        }
+      };
+      copy.onclick = async () => {
+        const txt = bubbleEl.innerText || '';
+        try{ await navigator.clipboard.writeText(txt.trim()); }catch(e){}
+      };
+      row.appendChild(regen); row.appendChild(copy); bubbleEl.appendChild(row);
+    }
+
+    function truncate(s, n){ return s.length>n ? s.slice(0,n-1)+'…' : s; }
+    function escapeHtml(s){ return s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+    // Minimal markdown renderer supporting paragraphs, inline code, and fenced code blocks
+    function createMarkdownRenderer(container){
+      let acc = '';
+      let finished = false;
+      function render(){
+        container.innerHTML = mdToHtml(acc);
+        addCopyButtons(container);
+      }
+      return {
+        append(chunk){ if (finished) return; acc += chunk; render(); },
+        finish(){ finished = true; render(); },
+        getText(){ return acc; }
+      }
+    }
+
+    function mdToHtml(md){
+      // Handle fenced code blocks ```lang\n...\n```
+      let html = '';
+      const lines = md.split(/\r?\n/);
+      let inCode = false, codeLang = '', codeBuf = [];
+      const flushPara = (buf) => { if (buf.length){ html += '<p>' + escapeInline(buf.join(' ')) + '</p>'; buf.length = 0; } };
+      const paraBuf = [];
+      for (let i=0;i<lines.length;i++){
+        const line = lines[i];
+        const m = line.match(/^```(.*)$/);
+        if (m){
+          if (inCode){ // close
+            html += `<pre><button class="copy" onclick="navigator.clipboard.writeText(this.nextSibling.innerText); this.textContent='Copied'; setTimeout(()=>this.textContent='Copy',800);">Copy</button><code class="language-${escapeHtml(codeLang)}">${escapeHtml(codeBuf.join('\n'))}</code></pre>`;
+            codeBuf = []; inCode = false; codeLang='';
+          }else{
+            flushPara(paraBuf);
+            inCode = true; codeLang = (m[1]||'').trim();
+          }
+          continue;
+        }
+        if (inCode){ codeBuf.push(line); continue; }
+        if (line.trim()===''){ flushPara(paraBuf); continue; }
+        paraBuf.push(line);
+      }
+      if (inCode){ html += `<pre><button class="copy" onclick="navigator.clipboard.writeText(this.nextSibling.innerText); this.textContent='Copied'; setTimeout(()=>this.textContent='Copy',800);">Copy</button><code class="language-${escapeHtml(codeLang)}">${escapeHtml(codeBuf.join('\n'))}</code></pre>`; }
+      flushPara(paraBuf);
+      return html || '<p class="thinking">…</p>';
+    }
+    function escapeInline(s){
+      // escape HTML and inline code `code`
+      const esc = s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+      return esc.replace(/`([^`]+)`/g, '<code>$1<\/code>');
+    }
+    function addCopyButtons(root){
+      // already included per-pre in mdToHtml; kept for future hooks
+    }
+
+    // ---- Attachments ----
+    async function addImagesFromFiles(fileList){
+      const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+      for (const f of files){
+        const dataUrl = await readAndMaybeDownscale(f, 1280);
+        composerImages.push({ dataUrl, name: f.name });
+      }
+      renderAttachChips();
+    }
+    function renderAttachChips(){
+      attachChips.innerHTML = '';
+      if (!composerImages.length){ attachChips.classList.add('hidden'); return; }
+      attachChips.classList.remove('hidden');
+      composerImages.forEach((img, i) => {
+        const chip = document.createElement('div'); chip.className='chip';
+        const im = document.createElement('img'); im.src = img.dataUrl; chip.appendChild(im);
+        const span = document.createElement('span'); span.textContent = img.name || `image-${i+1}`; chip.appendChild(span);
+        const x = document.createElement('span'); x.className='x'; x.textContent='✕'; x.onclick = () => { composerImages.splice(i,1); renderAttachChips(); };
+        chip.appendChild(x);
+        attachChips.appendChild(chip);
+      });
+    }
+    function clearComposerImages(){ composerImages = []; renderAttachChips(); }
+    function readFileAsDataURL(file){
+      return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+    }
+    async function readAndMaybeDownscale(file, maxDim){
+      const url = await readFileAsDataURL(file);
+      return new Promise((resolve) => {
+        const img = new Image(); img.onload = () => {
+          const {width:w, height:h} = img; const m = Math.max(w,h);
+          if (m <= maxDim){ resolve(url); return; }
+          const scale = maxDim / m; const nw = Math.round(w*scale), nh = Math.round(h*scale);
+          const canvas = document.createElement('canvas'); canvas.width = nw; canvas.height = nh;
+          const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, nw, nh);
+          // prefer JPEG for smaller size
+          resolve(canvas.toDataURL('image/jpeg', 0.9));
+        }; img.onerror = () => resolve(url); img.src = url;
+      });
+    }
+
+    // ---- Settings ----
+    function defaultSettings(){
+      return { temperature: 0.7, top_p: 0.9, top_k: 40, num_predict: 1024, num_ctx: 2048, seed: '', system: '' };
+    }
+    function loadSettings(){
+      try { return Object.assign(defaultSettings(), JSON.parse(localStorage.getItem(LS_KEY_SETTINGS)||'{}')); } catch { return defaultSettings(); }
+    }
+    function saveSettings(){ localStorage.setItem(LS_KEY_SETTINGS, JSON.stringify(settings)); }
+    function hydrateSettingsUI(){
+      s_temperature.value = settings.temperature;
+      s_top_p.value = settings.top_p;
+      s_top_k.value = settings.top_k;
+      s_num_predict.value = settings.num_predict;
+      s_num_ctx.value = settings.num_ctx;
+      s_seed.value = settings.seed;
+      s_system.value = settings.system;
+    }
+    function saveSettingsFromUI(){
+      settings.temperature = numOr(s_temperature.value, 0.7);
+      settings.top_p = numOr(s_top_p.value, 0.9);
+      settings.top_k = intOr(s_top_k.value, 40);
+      settings.num_predict = intOr(s_num_predict.value, 1024);
+      settings.num_ctx = intOr(s_num_ctx.value, 2048);
+      settings.seed = s_seed.value === '' ? '' : intOr(s_seed.value, 0);
+      settings.system = s_system.value || '';
+      saveSettings();
+    }
+    function numOr(v, d){ const n = Number(v); return Number.isFinite(n) ? n : d; }
+    function intOr(v, d){ const n = parseInt(v,10); return Number.isFinite(n) ? n : d; }
+    function buildChatBody(thread){
+      // Convert messages; strip data URL prefixes for images per Ollama API
+      const msgs = thread.messages.map(m => {
+        const base = { role: m.role, content: m.content };
+        if (m.images && m.images.length){ base.images = m.images.map(u => (u.split(',')[1] || u)); }
+        return base;
+      });
+      const opts = {};
+      const map = {
+        temperature: 'temperature', top_p: 'top_p', top_k: 'top_k', num_predict: 'num_predict', num_ctx: 'num_ctx'
+      };
+      for (const k in map){ const v = settings[k]; if (v !== '' && v != null) opts[map[k]] = v; }
+      if (settings.seed !== '' && settings.seed != null) opts.seed = settings.seed;
+      if (settings.system && settings.system.trim()) {
+        msgs.unshift({ role: 'system', content: settings.system });
+      }
+      const payload = { model: currentModel, stream: true, messages: msgs };
+      if (Object.keys(opts).length) payload.options = opts;
+      return payload;
+    }
+  </script>
+</body>
+</html>

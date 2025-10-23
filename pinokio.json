@@ -1,0 +1,5 @@
+{
+  "title": "Ollama Chat",
+  "description": "Serverless ChatGPT-like UI for your local Ollama instance. No backend required.",
+  "icon": "icon.svg"
+}
